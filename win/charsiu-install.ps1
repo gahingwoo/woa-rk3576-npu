@@ -109,7 +109,9 @@ function Install-Charsiu {
     }
     # A connection that stops delivering would hang here for good: each
     # attempt gives up below 1 KB/s for 30 s and the next resumes (-C -),
-    # until 5 in a row bring nothing (charsiu.ps1's Save-Url, same loop).
+    # until nothing new has arrived for CHARSIU_GET_GIVEUP_SECS (300)
+    # seconds, waiting at most CHARSIU_GET_BACKOFF_SECS (20) between
+    # attempts (charsiu.ps1's Save-Url, same loop).
     # A fresh file each time: $out is always in a new temp directory.
     function Download($url, $out) {
         $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
@@ -117,19 +119,24 @@ function Install-Charsiu {
             Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
             $size = { if (Test-Path -LiteralPath $out) { [int64](Get-Item -LiteralPath $out).Length } else { [int64]0 } }
             $prev = & $size; $dry = 0; $try = 1
+            $giveup = 300; if ($env:CHARSIU_GET_GIVEUP_SECS) { $giveup = [int]$env:CHARSIU_GET_GIVEUP_SECS }
+            $cap = 20; if ($env:CHARSIU_GET_BACKOFF_SECS) { $cap = [int]$env:CHARSIU_GET_BACKOFF_SECS }
+            $since = [Diagnostics.Stopwatch]::StartNew()
             while ($true) {
                 & $curl -fL --connect-timeout 15 --speed-limit 1024 --speed-time 30 -C - -sS -o $out $url
                 $rc = $LASTEXITCODE
                 if ($rc -eq 0) { return }
                 if (@(5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92) -notcontains $rc) { throw "download failed ($rc): $url" }
                 $now = & $size
-                if ($now -gt $prev) { $dry = 0 } else { $dry++ }
+                if ($now -gt $prev) { $dry = 0; $since.Restart() } else { $dry++ }
                 $prev = $now
-                if ($dry -ge 5) { throw "download failed ($rc), nothing new in 5 attempts: $url" }
+                $wait = [int][math]::Min($cap, [math]::Pow(2, [math]::Max(0, $dry - 1)))
+                $idle = [int]$since.Elapsed.TotalSeconds
+                if ($idle + $wait -ge $giveup) { throw "download failed ($rc), nothing new for $idle s: $url" }
                 $try++
                 $why = if ($rc -eq 28) { 'connection stalled' } else { "connection dropped (curl $rc)" }
-                Note "$why, resuming at $([int64][math]::Floor($now / 1MB)) MB (attempt $try)"
-                Start-Sleep -Seconds ($dry * 2 + 1)
+                Note "$why, resuming at $([int64][math]::Floor($now / 1MB)) MB in $wait s (attempt $try)"
+                Start-Sleep -Seconds $wait
             }
         } else {
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $out

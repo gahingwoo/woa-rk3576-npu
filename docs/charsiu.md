@@ -64,8 +64,10 @@ decode thread itself).
 - `charsiu pull` fetches from Hugging Face, checks the sha256 Hugging Face
   publishes, then gates the file with `charsiu_check` and deletes it if it
   would not run. An interrupted download resumes: a connection that stays
-  under 1 KB/s for 30 s is dropped and picked up where it stopped, until 5
-  tries in a row bring nothing (`CHARSIU_STALL_SECS`, `CHARSIU_GET_TRIES`).
+  under 1 KB/s for 30 s, or drops, is picked up where it stopped, until
+  nothing new has arrived for 5 minutes (`CHARSIU_STALL_SECS`,
+  `CHARSIU_GET_GIVEUP_SECS`; `CHARSIU_GET_BACKOFF_SECS` is the longest
+  wait between tries, 20 s).
 - `charsiu serve`: `POST /v1/chat/completions` (streaming with
   `stream: true`), `POST /v1/messages`, `GET /v1/models`, `GET /health`, one
   request at a time. Listens on 127.0.0.1:11434; `--host 0.0.0.0` for the
