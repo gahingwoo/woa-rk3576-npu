@@ -8,7 +8,9 @@
 # under their Windows names. That runs every path of the script that is not
 # Windows itself (PnP, the registry, the NPU): the ini, the zoo, pull with
 # its sha256 check against a local stand-in for Hugging Face (and through one
-# that stalls twice, which has to be resumed), the gate, list,
+# that stalls twice, which has to be resumed, one with a two-minute outage
+# that has to be ridden out, and a dead one that has to be given up on),
+# the gate, list,
 # rm, a question, the argument quoting, bench, serve on a port the system
 # picks, and the installer's dry run in all three ways it can be started.
 #
@@ -95,9 +97,49 @@ HF_ENDPOINT="http://127.0.0.1:$(cat "$T/stall.port")/stall2" CHARSIU_STALL_SECS=
 	|| { kill "$SRV2"; cat "$T/stall.out"; fail "a stalled pull did not finish"; }
 kill "$SRV2" 2>/dev/null || true
 [ "$(grep -c 'connection stalled, resuming at' "$T/stall.out")" = 2 ] || { cat "$T/stall.out"; fail "a stalled pull: expected two resumes"; }
-grep -q 'connection stalled, resuming at [1-9][0-9]* MB (attempt 2)' "$T/stall.out" && grep -q '(attempt 3)' "$T/stall.out" || { cat "$T/stall.out"; fail "a stalled pull: the retry line"; }
+grep -q 'connection stalled, resuming at [1-9][0-9]* MB in [0-9]* s (attempt 2,' "$T/stall.out" && grep -q '(attempt 3,' "$T/stall.out" || { cat "$T/stall.out"; fail "a stalled pull: the retry line"; }
 grep -q 'sha256 matches' "$T/stall.out" || { cat "$T/stall.out"; fail "a stalled pull did not check the sha256"; }
 cmp -s "$MODEL" "$T/home2/models/$F" || fail "a stalled pull kept the wrong bytes"
+
+# ---- a two-minute outage: the connection is reset part way (curl 56) and
+# nothing listens for 120 s (curl 7). The old give-up (5 tries, about a
+# minute) ended the pull here; the default 5 minutes without a new byte
+# has to ride it out and finish with the right sha256.
+rm -f "$T/stall.port"
+python3 "$HERE/test/stall_server.py" "$T/stall" "$T/stall.port" &
+SRV3=$!
+for _ in $(seq 50); do [ -f "$T/stall.port" ] && break; sleep 0.1; done
+[ -f "$T/stall.port" ] || fail "the outage server did not start"
+t0=$(date +%s)
+HF_ENDPOINT="http://127.0.0.1:$(cat "$T/stall.port")/out120" CHARSIU_HOME="$T/home3" \
+	"$PW" -NoProfile -File "$T/bin/charsiu.ps1" pull smollm2-135m-q4 > "$T/out.out" 2>&1 \
+	|| { kill "$SRV3"; cat "$T/out.out"; fail "a pull through a two-minute outage did not finish"; }
+kill "$SRV3" 2>/dev/null || true
+t1=$(date +%s)
+cat "$T/out.out"
+[ $((t1 - t0)) -ge 120 ] || fail "the outage pull finished in $((t1 - t0)) s, before the outage was over"
+grep -q 'connection dropped (curl 56)' "$T/out.out" || fail "the outage: no reset seen (curl 56)"
+grep -q 'connection dropped (curl 7)' "$T/out.out" || fail "the outage: no refused connection seen (curl 7)"
+grep -q 'in 20 s (attempt' "$T/out.out" || fail "the outage: the wait between tries did not reach its 20 s cap"
+grep -q 'sha256 matches' "$T/out.out" || fail "the outage pull did not check the sha256"
+cmp -s "$MODEL" "$T/home3/models/$F" || fail "the outage pull kept the wrong bytes"
+
+# ---- and one that does not come back gives up in time, keeping the part:
+# /dead with a 20 s give-up and 3 s stall window.
+rm -f "$T/stall.port"
+python3 "$HERE/test/stall_server.py" "$T/stall" "$T/stall.port" &
+SRV4=$!
+for _ in $(seq 50); do [ -f "$T/stall.port" ] && break; sleep 0.1; done
+[ -f "$T/stall.port" ] || fail "the dead server did not start"
+t0=$(date +%s)
+if HF_ENDPOINT="http://127.0.0.1:$(cat "$T/stall.port")/dead" CHARSIU_STALL_SECS=3 CHARSIU_GET_GIVEUP_SECS=20 CHARSIU_HOME="$T/home4" \
+	"$PW" -NoProfile -File "$T/bin/charsiu.ps1" pull smollm2-135m-q4 > "$T/dead.out" 2>&1; then
+	kill "$SRV4"; cat "$T/dead.out"; fail "a pull from a dead server succeeded"
+fi
+kill "$SRV4" 2>/dev/null || true
+t1=$(date +%s)
+[ $((t1 - t0)) -le 60 ] || { cat "$T/dead.out"; fail "a dead server held the pull for $((t1 - t0)) s with a 20 s give-up"; }
+grep -q 'nothing new for [0-9]* s (curl 28): giving up' "$T/dead.out" || { cat "$T/dead.out"; fail "a dead server: the give-up line"; }
 
 # ---- a question, the quoting, bench
 CHARSIU_NO_NPU_HINT=1 cs 'Name one color.' -n 8 > "$T/q.out" 2> "$T/q.err" || { cat "$T/q.err"; fail "a question"; }

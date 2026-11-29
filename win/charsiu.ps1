@@ -441,8 +441,13 @@ function Get-PartBytes([string]$Part) {
 # open is not one, so a network blip left `charsiu pull` at the same
 # megabyte for good. Each attempt gives up below CHARSIU_STALL_BPS (1024)
 # bytes a second for CHARSIU_STALL_SECS (30) seconds, and the next one
-# resumes with a range request (-C -). It keeps going while attempts bring
-# new bytes and stops after CHARSIU_GET_TRIES (5) in a row that bring none.
+# resumes with a range request (-C -). A stall (curl 28) and a dropped or
+# refused connection (curl 56, 7, ...) are the same to it: it keeps going
+# until no new byte has arrived for CHARSIU_GET_GIVEUP_SECS (300) seconds,
+# waiting 1, 2, 4, ... seconds between attempts, at most
+# CHARSIU_GET_BACKOFF_SECS (20). The give-up was 5 attempts in a row with
+# nothing new, about a minute: a home network that drops out for longer
+# ended the pull (CM5-IO, Windows 10, 2026-11-29).
 #
 # NOT curl --retry: it throws away what the failed attempt wrote and starts
 # that attempt over. Only options curl 7.55 has: Windows 10 ships that one.
@@ -452,7 +457,8 @@ function Save-Url([string]$Url, [string]$Part) {
     $quiet = $env:CHARSIU_NO_PROGRESS -or [Console]::IsErrorRedirected
     $bps = 1024; if ($env:CHARSIU_STALL_BPS) { $bps = [int]$env:CHARSIU_STALL_BPS }
     $secs = 30; if ($env:CHARSIU_STALL_SECS) { $secs = [int]$env:CHARSIU_STALL_SECS }
-    $tries = 5; if ($env:CHARSIU_GET_TRIES) { $tries = [int]$env:CHARSIU_GET_TRIES }
+    $giveup = 300; if ($env:CHARSIU_GET_GIVEUP_SECS) { $giveup = [int]$env:CHARSIU_GET_GIVEUP_SECS }
+    $cap = 20; if ($env:CHARSIU_GET_BACKOFF_SECS) { $cap = [int]$env:CHARSIU_GET_BACKOFF_SECS }
     $a = @('-fL', '--connect-timeout', '15', '--speed-limit', "$bps", '--speed-time', "$secs",
            '-C', '-', '-o', $Part)
     if ($quiet) { $a += '-sS' } else { $a += '--progress-bar' }
@@ -463,17 +469,24 @@ function Save-Url([string]$Url, [string]$Part) {
     $prev = Get-PartBytes $Part
     $dry = 0
     $try = 1
+    # since a byte last arrived (or the pull started)
+    $since = [Diagnostics.Stopwatch]::StartNew()
     while ($true) {
         $rc = Invoke-Here $curl $a
         if ($rc -eq 0 -or $transient -notcontains $rc) { return $rc }
         $now = Get-PartBytes $Part
-        if ($now -gt $prev) { $dry = 0 } else { $dry++ }
+        if ($now -gt $prev) { $dry = 0; $since.Restart() } else { $dry++ }
         $prev = $now
-        if ($dry -ge $tries) { return $rc }
+        $wait = [int][math]::Min($cap, [math]::Pow(2, [math]::Max(0, $dry - 1)))
+        $idle = [int]$since.Elapsed.TotalSeconds
+        if ($idle + $wait -ge $giveup) {
+            Say "nothing new for $idle s (curl $rc): giving up"
+            return $rc
+        }
         $try++
         $why = if ($rc -eq 28) { 'connection stalled' } else { "connection dropped (curl $rc)" }
-        Say "$why, resuming at $([int64][math]::Floor($now / 1MB)) MB (attempt $try)"
-        Start-Sleep -Seconds ($dry * 2 + 1)
+        Say "$why, resuming at $([int64][math]::Floor($now / 1MB)) MB in $wait s (attempt $try, nothing new for $idle s of $giveup)"
+        Start-Sleep -Seconds $wait
     }
 }
 
