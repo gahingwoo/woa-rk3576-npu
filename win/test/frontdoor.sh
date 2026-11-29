@@ -7,7 +7,8 @@
 # charsiu_run, charsiu_check and charsiu_serve stand in for the Windows ones
 # under their Windows names. That runs every path of the script that is not
 # Windows itself (PnP, the registry, the NPU): the ini, the zoo, pull with
-# its sha256 check against a local stand-in for Hugging Face, the gate, list,
+# its sha256 check against a local stand-in for Hugging Face (and through one
+# that stalls twice, which has to be resumed), the gate, list,
 # rm, a question, the argument quoting, bench, serve on a port the system
 # picks, and the installer's dry run in all three ways it can be started.
 #
@@ -78,6 +79,25 @@ grep -q 'sha256 matches' "$T/pull.out" || { cat "$T/pull.out"; fail "pull did no
 grep -q "^path = $T/home/models/$F$" "$T/home/config.ini" || fail "pull did not record the model in the config"
 cs pull smollm2-135m-q4 2>&1 | grep -q 'already here' || fail "a second pull fetched again"
 cs list | grep -q "$F .* yes " || fail "list"
+
+# ---- a connection that stops delivering is resumed, not waited on: the
+# same pull through a server that holds the socket open twice, with the
+# stall window cut to 3 s. It has to say so, resume, and pass the sha256.
+mkdir -p "$T/stall"
+ln -s "$MODEL" "$T/stall/$F"
+cp "$T/mirror/api/models/$REPO/tree/main" "$T/stall/main"
+python3 "$HERE/test/stall_server.py" "$T/stall" "$T/stall.port" &
+SRV2=$!
+for _ in $(seq 50); do [ -f "$T/stall.port" ] && break; sleep 0.1; done
+[ -f "$T/stall.port" ] || fail "the stalling server did not start"
+HF_ENDPOINT="http://127.0.0.1:$(cat "$T/stall.port")/stall2" CHARSIU_STALL_SECS=3 CHARSIU_HOME="$T/home2" \
+	"$PW" -NoProfile -File "$T/bin/charsiu.ps1" pull smollm2-135m-q4 > "$T/stall.out" 2>&1 \
+	|| { kill "$SRV2"; cat "$T/stall.out"; fail "a stalled pull did not finish"; }
+kill "$SRV2" 2>/dev/null || true
+[ "$(grep -c 'connection stalled, resuming at' "$T/stall.out")" = 2 ] || { cat "$T/stall.out"; fail "a stalled pull: expected two resumes"; }
+grep -q 'connection stalled, resuming at [1-9][0-9]* MB (attempt 2)' "$T/stall.out" && grep -q '(attempt 3)' "$T/stall.out" || { cat "$T/stall.out"; fail "a stalled pull: the retry line"; }
+grep -q 'sha256 matches' "$T/stall.out" || { cat "$T/stall.out"; fail "a stalled pull did not check the sha256"; }
+cmp -s "$MODEL" "$T/home2/models/$F" || fail "a stalled pull kept the wrong bytes"
 
 # ---- a question, the quoting, bench
 CHARSIU_NO_NPU_HINT=1 cs 'Name one color.' -n 8 > "$T/q.out" 2> "$T/q.err" || { cat "$T/q.err"; fail "a question"; }

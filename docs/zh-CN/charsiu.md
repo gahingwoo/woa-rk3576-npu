@@ -45,7 +45,7 @@ irm https://raw.githubusercontent.com/gahingwoo/woa-rk3576-npu/main/win/charsiu-
 
 ## 命令
 
-`charsiu --help` 列出全部。`charsiu pull` 从 Hugging Face 下载，核对 sha256，再用 `charsiu_check` 检查，跑不了就删掉。`charsiu serve` 监听 127.0.0.1:11434，提供 `/v1/chat/completions`、`/v1/messages`、`/v1/models`、`/health`。`charsiu doctor` 显示 NPU、驱动、权限和程序版本。
+`charsiu --help` 列出全部。`charsiu pull` 从 Hugging Face 下载，核对 sha256，再用 `charsiu_check` 检查，跑不了就删掉。网络卡住（30 秒内低于 1 KB/s）时自动断开并从断点续传，连续 5 次没有新数据才放弃。`charsiu serve` 监听 127.0.0.1:11434，提供 `/v1/chat/completions`、`/v1/messages`、`/v1/models`、`/health`。`charsiu doctor` 显示 NPU、驱动、权限和程序版本。
 
 默认走 NPU：`charsiu`、`charsiu serve` 和桌面应用按配置的 `[npu]` 设好 NPU 变量。用不了 NPU 时先说明原因，再用 CPU。
 

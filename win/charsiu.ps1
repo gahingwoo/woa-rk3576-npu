@@ -431,14 +431,50 @@ function Get-HfSha256([string]$Repo, [string]$File) {
     return ''
 }
 
+function Get-PartBytes([string]$Part) {
+    if (Test-Path -LiteralPath $Part) { return [int64](Get-Item -LiteralPath $Part).Length }
+    return [int64]0
+}
+
+# Resumable, and a connection that stops delivering does not hang it. curl's
+# --retry fires on an error, and a transfer that hangs with the socket still
+# open is not one, so a network blip left `charsiu pull` at the same
+# megabyte for good. Each attempt gives up below CHARSIU_STALL_BPS (1024)
+# bytes a second for CHARSIU_STALL_SECS (30) seconds, and the next one
+# resumes with a range request (-C -). It keeps going while attempts bring
+# new bytes and stops after CHARSIU_GET_TRIES (5) in a row that bring none.
+#
+# NOT curl --retry: it throws away what the failed attempt wrote and starts
+# that attempt over. Only options curl 7.55 has: Windows 10 ships that one.
 function Save-Url([string]$Url, [string]$Part) {
     $curl = Get-Curl
     if (-not $curl) { Die 'curl.exe is missing (it ships with Windows 10 1803 and later)' }
     $quiet = $env:CHARSIU_NO_PROGRESS -or [Console]::IsErrorRedirected
-    $a = @('-fL', '--retry', '3', '--connect-timeout', '15', '-C', '-', '-o', $Part)
+    $bps = 1024; if ($env:CHARSIU_STALL_BPS) { $bps = [int]$env:CHARSIU_STALL_BPS }
+    $secs = 30; if ($env:CHARSIU_STALL_SECS) { $secs = [int]$env:CHARSIU_STALL_SECS }
+    $tries = 5; if ($env:CHARSIU_GET_TRIES) { $tries = [int]$env:CHARSIU_GET_TRIES }
+    $a = @('-fL', '--connect-timeout', '15', '--speed-limit', "$bps", '--speed-time', "$secs",
+           '-C', '-', '-o', $Part)
     if ($quiet) { $a += '-sS' } else { $a += '--progress-bar' }
     $a += $Url
-    return (Invoke-Here $curl $a)
+    # what a retry can mend: resolve, connect, partial file, timeout, TLS,
+    # empty reply, send, receive, HTTP/2. A 404 (22) does not get better.
+    $transient = @(5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92)
+    $prev = Get-PartBytes $Part
+    $dry = 0
+    $try = 1
+    while ($true) {
+        $rc = Invoke-Here $curl $a
+        if ($rc -eq 0 -or $transient -notcontains $rc) { return $rc }
+        $now = Get-PartBytes $Part
+        if ($now -gt $prev) { $dry = 0 } else { $dry++ }
+        $prev = $now
+        if ($dry -ge $tries) { return $rc }
+        $try++
+        $why = if ($rc -eq 28) { 'connection stalled' } else { "connection dropped (curl $rc)" }
+        Say "$why, resuming at $([int64][math]::Floor($now / 1MB)) MB (attempt $try)"
+        Start-Sleep -Seconds ($dry * 2 + 1)
+    }
 }
 
 # The config names what was fetched when what it names is not here. A model
