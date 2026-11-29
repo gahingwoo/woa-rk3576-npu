@@ -107,11 +107,30 @@ function Install-Charsiu {
             return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         } catch { return $false }
     }
+    # A connection that stops delivering would hang here for good: each
+    # attempt gives up below 1 KB/s for 30 s and the next resumes (-C -),
+    # until 5 in a row bring nothing (charsiu.ps1's Save-Url, same loop).
+    # A fresh file each time: $out is always in a new temp directory.
     function Download($url, $out) {
         $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
         if (Test-Path -LiteralPath $curl) {
-            & $curl -fL --retry 3 --connect-timeout 15 -sS -o $out $url
-            if ($LASTEXITCODE -ne 0) { throw "download failed ($LASTEXITCODE): $url" }
+            Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+            $size = { if (Test-Path -LiteralPath $out) { [int64](Get-Item -LiteralPath $out).Length } else { [int64]0 } }
+            $prev = & $size; $dry = 0; $try = 1
+            while ($true) {
+                & $curl -fL --connect-timeout 15 --speed-limit 1024 --speed-time 30 -C - -sS -o $out $url
+                $rc = $LASTEXITCODE
+                if ($rc -eq 0) { return }
+                if (@(5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92) -notcontains $rc) { throw "download failed ($rc): $url" }
+                $now = & $size
+                if ($now -gt $prev) { $dry = 0 } else { $dry++ }
+                $prev = $now
+                if ($dry -ge 5) { throw "download failed ($rc), nothing new in 5 attempts: $url" }
+                $try++
+                $why = if ($rc -eq 28) { 'connection stalled' } else { "connection dropped (curl $rc)" }
+                Note "$why, resuming at $([int64][math]::Floor($now / 1MB)) MB (attempt $try)"
+                Start-Sleep -Seconds ($dry * 2 + 1)
+            }
         } else {
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $out
         }
