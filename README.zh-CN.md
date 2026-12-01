@@ -10,10 +10,10 @@
 
 | 功能 | 状态 |
 |---|---|
-| 驱动、两个 NPU 核心、驱动管理的 IOMMU | 板测通过（泰山派 3M） |
+| 驱动、两个 NPU 核心、驱动管理的 IOMMU | 板测通过（JLCLab (LCKFB) TaishanPi 3M） |
 | Radxa ROCK 4D | 板测通过：驱动能绑定（edk2-rk3576 `main`）；没在上面测过速度 |
-| charsiu 在 NPU 上运行，`charsiu_run` | 板测通过（泰山派 3M） |
-| 性能计数器（`RK3576 NPU`） | 板测通过（泰山派 3M） |
+| charsiu 在 NPU 上运行，`charsiu_run` | 板测通过（TaishanPi 3M） |
+| 性能计数器（`RK3576 NPU`） | 板测通过（TaishanPi 3M） |
 | SUBMIT 分阶段计时（`rknputest submit-stats`） | 仅 CI |
 | `charsiu` 命令、`charsiu serve`、安装脚本 | 仅 CI |
 | ArmSoM CM5-IO | 没试过：它的固件没有 NPU 选项 |
@@ -22,11 +22,11 @@
 
 ## 结果
 
-立创泰山派 3M，Windows 11 23H2，2026-11-26，风扇开启：Llama-3.2-1B-Instruct Q8_0 默认设置下解码 **16.12 tok/s**（每个 token 62.0 ms），是同一块板子在 Linux 下 18.15 tok/s 的 89%。基准测试的每一组输出文字都相同。更多数据见[性能](docs/dev/performance.md)（英文）。
+JLCLab (LCKFB) TaishanPi 3M，Windows 11 23H2，2026-11-26，风扇开启：Llama-3.2-1B-Instruct Q8_0 默认设置下解码 **16.12 tok/s**（每个 token 62.0 ms），是同一块板子在 Linux 下 18.15 tok/s 的 89%。基准测试的每一组输出文字都相同。更多数据见[性能](docs/dev/performance.md)（英文）。
 
 ![设备管理器的"Neural processors"下 Rockchip RK3576 NPU 工作正常；NPU Chat 控制台在 NPU 上运行 Llama-3.2-1B；监视小组件](docs/imgs/tspi3m-2026-11-24-npu-chat.webp)
 
-*泰山派 3M，2026-11-24："Neural processors"下的 NPU、在 NPU 上用 Llama-3.2-1B 对话，以及显示 CPU、GPU、NPU 负载的 rk-monitor。*
+*TaishanPi 3M，2026-11-24："Neural processors"下的 NPU、在 NPU 上用 Llama-3.2-1B 对话，以及显示 CPU、GPU、NPU 负载的 rk-monitor。*
 
 ## 文档
 

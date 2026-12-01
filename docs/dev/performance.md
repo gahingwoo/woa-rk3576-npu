@@ -1,6 +1,6 @@
 # Performance
 
-Decode speed against Linux, where the time goes, and the switches. TaishanPi
+Decode speed against Linux, where the time goes, and the switches. JLCLab (LCKFB) TaishanPi
 3M, Windows 11 23H2, NPU at 594 MHz, Llama-3.2-1B-Instruct Q8_0 run as
 charsiu w4a16, `tools/m7/m7-bench.ps1`. One run per arm per bench.
 
