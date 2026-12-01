@@ -103,7 +103,7 @@ in progress. Use `--admin-only` on a machine with more than one user.
 
 ## Board test
 
-TaishanPi 3M, Windows 11 23H2, "NPU (experimental)" on, the
+JLCLab (LCKFB) TaishanPi 3M, Windows 11 23H2, "NPU (experimental)" on, the
 `charsiu-windows-arm64.zip` and `rknpu-windows-arm64.zip` from one CI run in
 `R:\ci`, and `charsiu-install.ps1` extracted from the first.
 

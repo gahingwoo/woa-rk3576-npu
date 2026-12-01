@@ -1,7 +1,7 @@
 # Using the NPU under Windows
 
 Turn the NPU on, install the driver and run a model with charsiu under
-Windows 11 23H2. The steps were run on an LCKFB TaishanPi 3M; on a Radxa
+Windows 11 23H2. The steps were run on a JLCLab (LCKFB) TaishanPi 3M; on a Radxa
 ROCK 4D the driver binds the same way (the speeds below are the
 TaishanPi's). [简体中文](zh-CN/use.md)
 

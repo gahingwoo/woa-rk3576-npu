@@ -28,7 +28,7 @@ None of that is a hardware result.
 
 ## On the board
 
-TaishanPi 3M, Windows 11 23H2 with test signing, the NPU option on, the
+JLCLab (LCKFB) TaishanPi 3M, Windows 11 23H2 with test signing, the NPU option on, the
 driver installed as in [use](../use.md), minidumps on, a fan on the SoC. Run
 each step as a SYSTEM scheduled task, so a dropped ssh session cannot stop
 it; each writes a zip.
