@@ -2,7 +2,7 @@
 
 在 Windows 11 23H2 上打开 NPU、安装驱动，并用 charsiu 跑模型。这些步骤是在 JLCLab (LCKFB) TaishanPi 3M 上跑的；在 Radxa ROCK 4D 上驱动也能同样绑定（下面的速度是 TaishanPi 的）。[English](../use.md)
 
-Windows 本身用 [woa-rk3576](https://github.com/gahingwoo/woa-rk3576/blob/main/docs/INSTALL.zh-CN.md) 安装。`charsiu` 安装脚本（[charsiu.md](charsiu.md)）可以代做第 3 到 6 步，但只在 CI 里跑过；下面的步骤是在板子上实际跑过的。
+Windows 本身用 [woa-rockchip](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/INSTALL.zh-CN.md) 安装。`charsiu` 安装脚本（[charsiu.md](charsiu.md)）可以代做第 3 到 6 步，但只在 CI 里跑过；下面的步骤是在板子上实际跑过的。
 
 ## 需要准备
 
@@ -58,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\rknpu\rknpu-perfcounters.
 Get-Counter "\RK3576 NPU(*)\% Busy Time", "\RK3576 NPU(*)\Jobs/sec" -Continuous
 ```
 
-woa-rk3576 的 `rk3576-tools-arm64` 工具包会自动注册，其中的 rk-monitor 在托盘里显示 NPU、GPU、CPU 负载。详见[性能计数器](../dev/perfcounters.md)（英文）。
+woa-rockchip 的 `rk3576-tools-arm64` 工具包会自动注册，其中的 rk-monitor 在托盘里显示 NPU、GPU、CPU 负载。详见[性能计数器](../dev/perfcounters.md)（英文）。
 
 ## 预期结果
 

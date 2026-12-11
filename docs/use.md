@@ -6,7 +6,7 @@ ROCK 4D the driver binds the same way (the speeds below are the
 TaishanPi's). [简体中文](zh-CN/use.md)
 
 Windows itself is installed with
-[woa-rk3576](https://github.com/gahingwoo/woa-rk3576/blob/main/docs/INSTALL.md).
+[woa-rockchip](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/INSTALL.md).
 The `charsiu` installer ([charsiu.md](charsiu.md)) does steps 3 to 6 for you,
 but has only run in CI; the steps below are the ones run on the board.
 
@@ -79,7 +79,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\rknpu\rknpu-perfcounters.
 Get-Counter "\RK3576 NPU(*)\% Busy Time", "\RK3576 NPU(*)\Jobs/sec" -Continuous
 ```
 
-The `rk3576-tools-arm64` bundle from woa-rk3576 registers them for you, and
+The `rk3576-tools-arm64` bundle from woa-rockchip registers them for you, and
 its rk-monitor shows NPU, GPU and CPU load in the tray. Details:
 [perfcounters](dev/perfcounters.md).
 

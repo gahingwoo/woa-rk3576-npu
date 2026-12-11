@@ -2,7 +2,7 @@
 
 rknpu.sys publishes its job statistics as Windows performance counters, for
 perfmon, `typeperf`, `Get-Counter` and any PDH program (rk-monitor in
-woa-rk3576, for one). Task Manager on 23H2 has no NPU page; these counters
+woa-rockchip, for one). Task Manager on 23H2 has no NPU page; these counters
 are the way to watch the NPU.
 
 ## Counters
@@ -43,7 +43,7 @@ running rknpu.sys was loaded from. A new driver package is a new folder, so
 run the script again after each driver install. `-Uninstall` only
 unregisters. Log: `%SystemRoot%\Temp\rknpu-perfcounters.log`.
 
-The woa-rk3576 `rk3576-tools-arm64` bundle (its `install.cmd`) registers
+The woa-rockchip `rk3576-tools-arm64` bundle (its `install.cmd`) registers
 these counters and maliwddm's itself, and again at every start when a driver
 update moved them.
 
